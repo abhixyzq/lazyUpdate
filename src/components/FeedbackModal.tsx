@@ -31,6 +31,8 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
   onClose,
 }) => {
   const [category, setCategory] = useState<string>('Suggestion');
+  const [contact, setContact] = useState<string>('');
+  const [contactError, setContactError] = useState<string>('');
   const [message, setMessage] = useState<string>('');
   const [nameAndCollege, setNameAndCollege] = useState<string>('');
   const [isSubmitted, setIsSubmitted] = useState<boolean>(false);
@@ -38,9 +40,23 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
 
   if (!isOpen) return null;
 
+  const isValidContact = (val: string): boolean => {
+    const trimmed = val.trim();
+    const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed);
+    const digitsOnly = trimmed.replace(/[\s\-+()]/g, '');
+    const isPhone = /^\d{10,13}$/.test(digitsOnly);
+    return isEmail || isPhone;
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!message.trim() || isSubmitting) return;
+
+    if (!isValidContact(contact)) {
+      setContactError('Please enter a valid Email or 10-digit Phone No.');
+      return;
+    }
+    setContactError('');
 
     setIsSubmitting(true);
 
@@ -56,6 +72,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
           _template: 'table',
           _captcha: 'false',
           Topic: category,
+          Contact: contact.trim(),
           Student: nameAndCollege.trim() || 'Anonymous Student',
           Message: message.trim(),
           Submitted_At: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
@@ -70,6 +87,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
           id: Date.now().toString(),
           date: new Date().toISOString(),
           category,
+          contact: contact.trim(),
           message: message.trim(),
           nameAndCollege: nameAndCollege.trim(),
         });
@@ -188,6 +206,29 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
               />
             </div>
 
+            {/* Email or Phone (Required) */}
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                Email or Phone No. <span className="text-rose-500">*</span>
+              </label>
+              <input
+                required
+                type="text"
+                value={contact}
+                onChange={(e) => {
+                  setContact(e.target.value);
+                  if (contactError) setContactError('');
+                }}
+                placeholder="e.g. name@gmail.com or 89********"
+                className={`w-full rounded-xl border bg-slate-50/70 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-hidden transition ${
+                  contactError ? 'border-rose-400 focus:border-rose-500' : 'border-slate-200 focus:border-[#0a2558]'
+                }`}
+              />
+              {contactError && (
+                <p className="mt-1 text-[11px] font-medium text-rose-600">{contactError}</p>
+              )}
+            </div>
+
             {/* Message */}
             <div>
               <label className="block text-[11px] font-semibold text-slate-700 mb-1">
@@ -206,7 +247,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
             {/* Submit Button */}
             <button
               type="submit"
-              disabled={!message.trim() || isSubmitting}
+              disabled={!message.trim() || !contact.trim() || isSubmitting}
               className="w-full flex items-center justify-center gap-2 rounded-2xl bg-[#0a2558] hover:bg-[#071b40] disabled:opacity-50 text-white font-semibold py-2.5 px-4 text-xs transition shadow-xs active:scale-98 cursor-pointer"
             >
               {isSubmitting ? (

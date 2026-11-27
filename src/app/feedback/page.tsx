@@ -12,6 +12,8 @@ import { BottomNav } from '@/components/BottomNav';
 
 export default function FeedbackPage() {
   const [category, setCategory] = useState<string>('Suggestion');
+  const [contact, setContact] = useState<string>('');
+  const [contactError, setContactError] = useState<string>('');
   const [feedbackText, setFeedbackText] = useState<string>('');
   const [courseOrCollege, setCourseOrCollege] = useState<string>('');
   const [isSubmitted, setIsSubmitted] = useState<boolean>(false);
@@ -25,9 +27,23 @@ export default function FeedbackPage() {
     'Other',
   ];
 
+  const isValidContact = (val: string): boolean => {
+    const trimmed = val.trim();
+    const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed);
+    const digitsOnly = trimmed.replace(/[\s\-+()]/g, '');
+    const isPhone = /^\d{10,13}$/.test(digitsOnly);
+    return isEmail || isPhone;
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!feedbackText.trim() || isSubmitting) return;
+
+    if (!isValidContact(contact)) {
+      setContactError('Please enter a valid Email or 10-digit Phone No.');
+      return;
+    }
+    setContactError('');
 
     setIsSubmitting(true);
 
@@ -43,6 +59,7 @@ export default function FeedbackPage() {
           _template: 'table',
           _captcha: 'false',
           Topic: category,
+          Contact: contact.trim(),
           College_or_Course: courseOrCollege.trim() || 'Not specified',
           Message: feedbackText.trim(),
           Submitted_At: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
@@ -54,6 +71,7 @@ export default function FeedbackPage() {
         existing.push({
           id: Date.now().toString(),
           category,
+          contact: contact.trim(),
           courseOrCollege,
           feedbackText,
           date: new Date().toISOString(),
@@ -156,6 +174,29 @@ export default function FeedbackPage() {
               />
             </div>
 
+            {/* Email or Phone (Required) */}
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Email or Phone No. <span className="text-rose-500">*</span>
+              </label>
+              <input
+                required
+                type="text"
+                value={contact}
+                onChange={(e) => {
+                  setContact(e.target.value);
+                  if (contactError) setContactError('');
+                }}
+                placeholder="e.g. name@gmail.com or 89********"
+                className={`w-full rounded-xl border bg-slate-50/70 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-hidden transition ${
+                  contactError ? 'border-rose-400 focus:border-rose-500' : 'border-slate-200 focus:border-[#0a2558]'
+                }`}
+              />
+              {contactError && (
+                <p className="mt-1 text-xs font-medium text-rose-600">{contactError}</p>
+              )}
+            </div>
+
             {/* Message */}
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -174,7 +215,7 @@ export default function FeedbackPage() {
             {/* Submit Button */}
             <button
               type="submit"
-              disabled={!feedbackText.trim() || isSubmitting}
+              disabled={!feedbackText.trim() || !contact.trim() || isSubmitting}
               className="w-full flex items-center justify-center gap-2 rounded-2xl bg-[#0a2558] hover:bg-[#071b40] disabled:opacity-50 text-white font-semibold py-3 px-4 text-xs transition shadow-2xs active:scale-98 cursor-pointer"
             >
               {isSubmitting ? (
