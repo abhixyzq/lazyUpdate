@@ -1,7 +1,7 @@
 'use client';
 
-const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.lazypu.app';
-const MARKET_URL = 'market://details?id=com.lazypu.app';
+const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.lazypu.app&showAllReviews=true';
+const MARKET_URL = 'market://details?id=com.lazypu.app&showAllReviews=true';
 
 /**
  * Opens Lazy PU's Play Store listing directly in the Google Play app on Android,
