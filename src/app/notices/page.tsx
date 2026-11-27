@@ -155,13 +155,13 @@ export default function NoticesPage() {
         }
 
         if (isManualRefresh) {
-          showToast('Notices refreshed from official portal');
+          showToast('Notices refreshed from University Notice Board');
         }
       }
     } else {
       // Tier 4: Offline fallback
       if (isManualRefresh) {
-        showToast('Offline: Showing saved official notices');
+        showToast('Offline: Showing saved university notices');
       }
     }
 
@@ -246,7 +246,7 @@ export default function NoticesPage() {
 
   // Handle Share
   const handleShare = async (item: LiveNoticeItem) => {
-    const shareText = `📢 *Patna University Official Notice*\n\n*${item.title}*\n📅 Date: ${item.date}\n🔗 Download Document: ${item.url}\n\nVia Lazy PU App`;
+    const shareText = `📢 *Patna University Notice*\n\n*${item.title}*\n📅 Date: ${item.date}\n🔗 Download Document: ${item.url}\n\nVia Lazy PU App`;
     
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
@@ -291,7 +291,7 @@ export default function NoticesPage() {
 
   return (
     <div className="min-h-screen bg-transparent text-slate-900 pb-28 sm:pb-24">
-      <SubpageHeader title="PU Official Notices" />
+      <SubpageHeader title="PU Notice Board" />
 
       {/* Toast Notification */}
       {toastMessage && (
@@ -474,7 +474,7 @@ export default function NoticesPage() {
                       </span>
                     )}
                     <span className="text-slate-400 text-[10px] truncate hidden sm:inline">
-                      Official Document
+                      University Notice
                     </span>
                   </div>
 

@@ -25,7 +25,7 @@ export const HumanToolsGrid: React.FC = () => {
     {
       id: 'calendar',
       title: 'Academic Calendar',
-      description: 'PU official holidays & exam routines',
+      description: 'University holidays & exam routines',
       href: '/calendar',
       icon: Calendar,
     },

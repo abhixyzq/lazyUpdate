@@ -35,7 +35,7 @@ export const PortalFeatureGrid: React.FC = () => {
     {
       id: 'notices',
       title: 'University Notices',
-      subtitle: 'Latest official updates',
+      subtitle: 'Latest university updates',
       href: '/notices',
       icon: Megaphone,
       iconBg: 'bg-[#ffe4e6]', // Soft pastel peach/rose
