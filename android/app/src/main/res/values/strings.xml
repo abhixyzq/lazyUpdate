@@ -4,4 +4,6 @@
     <string name="title_activity_main">Lazy PU</string>
     <string name="package_name">com.lazypu.app</string>
     <string name="custom_url_scheme">com.lazypu.app</string>
+    <!-- Real Production AdMob App ID (Google Play linked account) -->
+    <string name="admob_app_id">ca-app-pub-6966911553012275~7829589717</string>
 </resources>

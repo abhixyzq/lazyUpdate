@@ -9,6 +9,11 @@ interface AdMobBannerProps {
   isFixed?: boolean;
 }
 
+// Module-level state so native AdMob initializes and shows once across route changes
+let nativeAdMobInitialized = false;
+let nativeBannerRequested = false;
+let currentNativeBannerHeight = 0;
+
 export const AdMobBanner: React.FC<AdMobBannerProps> = ({
   adSlot = process.env.NEXT_PUBLIC_ADMOB_BANNER_ID || '6540085043',
   adClient = process.env.NEXT_PUBLIC_ADMOB_CLIENT_ID || 'ca-pub-8589300527808447',
@@ -18,115 +23,209 @@ export const AdMobBanner: React.FC<AdMobBannerProps> = ({
   const adRef = useRef<HTMLModElement | null>(null);
   const isPushed = useRef(false);
   const [isAdLoaded, setIsAdLoaded] = useState(false);
+  const [isNativeApp, setIsNativeApp] = useState(false);
+  const [nativeBannerHeight, setNativeBannerHeight] = useState(currentNativeBannerHeight);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
-    // Helper to evaluate if the Google Ad has successfully loaded and filled
-    const checkAdFilled = (): boolean => {
-      const el = adRef.current;
-      if (!el) return false;
-
-      const adStatus = el.getAttribute('data-ad-status');
-      if (adStatus === 'filled') {
-        return true;
-      }
-      if (adStatus === 'unfilled') {
-        return false;
-      }
-
-      // Check if an iframe with visible content exists
-      const iframe = el.querySelector('iframe');
-      if (
-        iframe &&
-        iframe.clientHeight > 10 &&
-        iframe.style.display !== 'none' &&
-        iframe.style.visibility !== 'hidden'
-      ) {
-        return true;
-      }
-
-      return false;
-    };
-
-    // Defer Google AdSense / AdMob script injection until idle
-    const loadScript = () => {
-      const existingScript = document.querySelector(
-        `script[src*="pagead2.googlesyndication.com"]`
-      );
-
-      if (!existingScript) {
-        const script = document.createElement('script');
-        script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${adClient}`;
-        script.async = true;
-        script.crossOrigin = 'anonymous';
-        script.onerror = () => {
-          setIsAdLoaded(false);
-        };
-        document.head.appendChild(script);
-      }
-    };
-
-    if ('requestIdleCallback' in window) {
-      (window as any).requestIdleCallback(loadScript, { timeout: 2000 });
-    } else {
-      setTimeout(loadScript, 1000);
-    }
-
-    // Push the ad once mounted
-    try {
-      if (!isPushed.current && adRef.current) {
-        // @ts-expect-error Google adsbygoogle window global
-        (window.adsbygoogle = window.adsbygoogle || []).push({});
-        isPushed.current = true;
-      }
-    } catch (e) {
-      console.warn('[AdMobBanner] Ad push skipped or blocked by client:', e);
-      setIsAdLoaded(false);
-    }
-
-    // Observe changes on the <ins> tag for data-ad-status
+    let cancelled = false;
     let observer: MutationObserver | null = null;
-    if (adRef.current) {
-      observer = new MutationObserver(() => {
+    let interval: ReturnType<typeof setInterval> | null = null;
+    let timeout: ReturnType<typeof setTimeout> | null = null;
+    let sizeListenerHandle: { remove: () => Promise<void> } | null = null;
+    let failListenerHandle: { remove: () => Promise<void> } | null = null;
+
+    const initAds = async () => {
+      let nativePlatform = false;
+      try {
+        const { Capacitor } = await import('@capacitor/core');
+        nativePlatform = Capacitor.isNativePlatform();
+      } catch {
+        nativePlatform = false;
+      }
+
+      if (cancelled) return;
+      setIsNativeApp(nativePlatform);
+
+      // 1. Native Android / iOS: Use Capacitor AdMob SDK for thin bottom banner
+      if (nativePlatform) {
+        if (!isFixed) return;
+
+        try {
+          const {
+            AdMob,
+            BannerAdSize,
+            BannerAdPosition,
+            BannerAdPluginEvents,
+          } = await import('@capacitor-community/admob');
+
+          if (cancelled) return;
+
+          sizeListenerHandle = await AdMob.addListener(
+            BannerAdPluginEvents.SizeChanged,
+            (size) => {
+              const height = size?.height || 0;
+              currentNativeBannerHeight = height;
+              if (!cancelled) {
+                setNativeBannerHeight(height);
+              }
+            }
+          );
+
+          failListenerHandle = await AdMob.addListener(
+            BannerAdPluginEvents.FailedToLoad,
+            () => {
+              currentNativeBannerHeight = 0;
+              if (!cancelled) {
+                setNativeBannerHeight(0);
+              }
+            }
+          );
+
+          if (!nativeAdMobInitialized) {
+            nativeAdMobInitialized = true;
+            await AdMob.initialize({
+              initializeForTesting: false,
+            });
+          }
+
+          if (!nativeBannerRequested) {
+            nativeBannerRequested = true;
+            const androidBannerId =
+              process.env.NEXT_PUBLIC_ADMOB_ANDROID_BANNER_ID ||
+              'ca-app-pub-6966911553012275/9530807325';
+
+            await AdMob.showBanner({
+              adId: androidBannerId,
+              adSize: BannerAdSize.BANNER,
+              position: BannerAdPosition.BOTTOM_CENTER,
+              margin: 0,
+              isTesting: false,
+            });
+          }
+        } catch (err) {
+          console.warn('[AdMobBanner] Native AdMob init skipped:', err);
+        }
+        return;
+      }
+
+      // 2. Web browser fallback: Google AdSense banner
+      const checkAdFilled = (): boolean => {
+        const el = adRef.current;
+        if (!el) return false;
+
+        const adStatus = el.getAttribute('data-ad-status');
+        if (adStatus === 'filled') return true;
+        if (adStatus === 'unfilled') return false;
+
+        const iframe = el.querySelector('iframe');
+        if (
+          iframe &&
+          iframe.clientHeight > 10 &&
+          iframe.style.display !== 'none' &&
+          iframe.style.visibility !== 'hidden'
+        ) {
+          return true;
+        }
+
+        return false;
+      };
+
+      const loadScript = () => {
+        const existingScript = document.querySelector(
+          `script[src*="pagead2.googlesyndication.com"]`
+        );
+
+        if (!existingScript) {
+          const script = document.createElement('script');
+          script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${adClient}`;
+          script.async = true;
+          script.crossOrigin = 'anonymous';
+          script.onerror = () => {
+            if (!cancelled) setIsAdLoaded(false);
+          };
+          document.head.appendChild(script);
+        }
+      };
+
+      if ('requestIdleCallback' in window) {
+        (window as Window & { requestIdleCallback: (cb: () => void, opts?: { timeout: number }) => void }).requestIdleCallback(
+          loadScript,
+          { timeout: 2000 }
+        );
+      } else {
+        setTimeout(loadScript, 1000);
+      }
+
+      try {
+        if (!isPushed.current && adRef.current) {
+          // @ts-expect-error Google adsbygoogle window global
+          (window.adsbygoogle = window.adsbygoogle || []).push({});
+          isPushed.current = true;
+        }
+      } catch (e) {
+        console.warn('[AdMobBanner] Ad push skipped or blocked by client:', e);
+        if (!cancelled) setIsAdLoaded(false);
+      }
+
+      if (adRef.current) {
+        observer = new MutationObserver(() => {
+          if (!cancelled) setIsAdLoaded(checkAdFilled());
+        });
+
+        observer.observe(adRef.current, {
+          attributes: true,
+          attributeFilter: ['data-ad-status', 'data-adsbygoogle-status'],
+          childList: true,
+          subtree: true,
+        });
+      }
+
+      interval = setInterval(() => {
         const isFilled = checkAdFilled();
-        setIsAdLoaded(isFilled);
-      });
+        if (isFilled) {
+          if (!cancelled) setIsAdLoaded(true);
+          if (interval) clearInterval(interval);
+        } else if (adRef.current?.getAttribute('data-ad-status') === 'unfilled') {
+          if (!cancelled) setIsAdLoaded(false);
+          if (interval) clearInterval(interval);
+        }
+      }, 400);
 
-      observer.observe(adRef.current, {
-        attributes: true,
-        attributeFilter: ['data-ad-status', 'data-adsbygoogle-status'],
-        childList: true,
-        subtree: true,
-      });
-    }
+      timeout = setTimeout(() => {
+        if (interval) clearInterval(interval);
+        if (!checkAdFilled() && !cancelled) {
+          setIsAdLoaded(false);
+        }
+      }, 6000);
+    };
 
-    // Periodic checks to catch ads loaded asynchronously without mutation trigger
-    const interval = setInterval(() => {
-      const isFilled = checkAdFilled();
-      if (isFilled) {
-        setIsAdLoaded(true);
-        clearInterval(interval);
-      } else if (adRef.current?.getAttribute('data-ad-status') === 'unfilled') {
-        setIsAdLoaded(false);
-        clearInterval(interval);
-      }
-    }, 400);
-
-    // Stop checking after 6 seconds to save CPU cycles
-    const timeout = setTimeout(() => {
-      clearInterval(interval);
-      if (!checkAdFilled()) {
-        setIsAdLoaded(false);
-      }
-    }, 6000);
+    initAds();
 
     return () => {
+      cancelled = true;
       if (observer) observer.disconnect();
-      clearInterval(interval);
-      clearTimeout(timeout);
+      if (interval) clearInterval(interval);
+      if (timeout) clearTimeout(timeout);
+      sizeListenerHandle?.remove().catch(() => {});
+      failListenerHandle?.remove().catch(() => {});
     };
-  }, [adClient, adSlot]);
+  }, [adClient, adSlot, isFixed]);
+
+  // On native Android/iOS, AdMob renders natively at the bottom; reserve exact height only when loaded
+  if (isNativeApp) {
+    if (!isFixed || nativeBannerHeight <= 0) {
+      return null;
+    }
+    return (
+      <div
+        aria-hidden="true"
+        style={{ height: `${nativeBannerHeight}px` }}
+        className="w-full shrink-0 pointer-events-none"
+      />
+    );
+  }
 
   if (isFixed) {
     return (
