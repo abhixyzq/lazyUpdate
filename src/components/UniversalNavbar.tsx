@@ -3,8 +3,9 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ChevronLeft, Menu } from 'lucide-react';
+import { ChevronLeft, Menu, Star } from 'lucide-react';
 import { SideDrawer } from './SideDrawer';
+import { openPlayStoreReview } from '@/lib/playStore';
 
 interface UniversalNavbarProps {
   pageTitle?: string;
@@ -46,7 +47,7 @@ export const UniversalNavbar: React.FC<UniversalNavbarProps> = ({
             )}
             <Link href="/" className="flex items-baseline gap-0.5 group">
               <span className="text-base font-black tracking-tight text-[#fde047]">
-                LazyPU
+                Lazy PU
               </span>
             </Link>
           </div>
@@ -58,14 +59,25 @@ export const UniversalNavbar: React.FC<UniversalNavbarProps> = ({
             </h1>
           </div>
 
-          {/* Right: Minimal Menu Button */}
-          <button
-            onClick={handleMenuClick}
-            aria-label="Open Menu"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 text-white active:scale-95 transition cursor-pointer"
-          >
-            <Menu className="h-4 w-4 stroke-[2]" />
-          </button>
+          {/* Right: Rate App & Minimal Menu Button */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={openPlayStoreReview}
+              aria-label="Rate Lazy PU on Play Store"
+              title="Rate App on Play Store"
+              className="flex h-8 w-8 items-center justify-center rounded-xl hover:bg-white/10 text-[#fde047] active:scale-95 transition cursor-pointer"
+            >
+              <Star className="h-4 w-4 stroke-[2.2]" />
+            </button>
+            <button
+              onClick={handleMenuClick}
+              aria-label="Open Menu"
+              className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 text-white active:scale-95 transition cursor-pointer"
+            >
+              <Menu className="h-4 w-4 stroke-[2]" />
+            </button>
+          </div>
 
         </div>
       </header>

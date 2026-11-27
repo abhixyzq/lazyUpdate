@@ -2,7 +2,8 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Bell, Menu } from 'lucide-react';
+import { Bell, Menu, Star } from 'lucide-react';
+import { openPlayStoreReview } from '@/lib/playStore';
 
 interface StudentPortalHeroProps {
   onOpenDrawer: () => void;
@@ -19,16 +20,27 @@ export const StudentPortalHero: React.FC<StudentPortalHeroProps> = ({
         <Link href="/" className="flex flex-col group">
           <div className="flex items-center gap-1">
             <span className="text-2xl sm:text-[28px] font-black tracking-tight text-[#fde047] drop-shadow-xs font-sans">
-              LazyPU
+              Lazy PU
             </span>
           </div>
-          <span className="text-[10px] sm:text-[11px] font-extrabold tracking-[0.25em] text-blue-100/90 uppercase -mt-0.5">
-            STUDENT PORTAL
+          <span className="text-[10px] sm:text-[11px] font-extrabold tracking-[0.18em] text-blue-100/90 uppercase -mt-0.5">
+            FOR PATNA UNIVERSITY STUDENTS
           </span>
         </Link>
 
-        {/* Right: Bell (Notice link) & Sidebar Menu Icon */}
-        <div className="flex items-center gap-2.5">
+        {/* Right: Rate App, Bell (Notice link) & Sidebar Menu Icon */}
+        <div className="flex items-center gap-2">
+          {/* Rate / Review App on Play Store */}
+          <button
+            type="button"
+            onClick={openPlayStoreReview}
+            aria-label="Rate Lazy PU on Play Store"
+            title="Rate App on Play Store"
+            className="flex h-9 w-9 items-center justify-center rounded-xl hover:bg-white/10 text-[#fde047] hover:text-[#fef08a] transition active:scale-95 cursor-pointer"
+          >
+            <Star className="h-5 w-5 stroke-[2.2]" />
+          </button>
+
           {/* Bell Icon Linking to Notices Page */}
           <Link
             href="/notices"
@@ -57,7 +69,7 @@ export const StudentPortalHero: React.FC<StudentPortalHeroProps> = ({
         </h1>
 
         <p className="mt-1.5 text-xs sm:text-[13px] text-blue-100/80 font-normal leading-relaxed max-w-md">
-          Everything you need for your university life, in one place.
+          Independent student companion for Patna University — syllabus, PYQs, notices &amp; tools in one place.
         </p>
       </div>
 

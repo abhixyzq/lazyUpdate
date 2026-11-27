@@ -11,9 +11,11 @@ import {
   Heart,
   MessageSquareHeart,
   ChevronRight,
+  Star,
 } from 'lucide-react';
 import { WhatsAppIcon } from './OfficialBrandIcons';
 import { FeedbackModal } from './FeedbackModal';
+import { openPlayStoreReview } from '@/lib/playStore';
 
 interface SideDrawerProps {
   isOpen: boolean;
@@ -74,7 +76,7 @@ export const SideDrawer: React.FC<SideDrawerProps> = ({
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3.5 bg-slate-50/50">
             <Link href="/" onClick={onClose} className="flex flex-col">
               <span className="text-base font-extrabold text-[#0a2558] leading-tight">
-                LazyPU <span className="text-amber-500 font-bold">Portal</span>
+                Lazy PU <span className="text-amber-500 font-bold">Portal</span>
               </span>
               <span className="text-[10px] text-slate-400 font-medium">
                 Patna University Companion
@@ -178,6 +180,21 @@ export const SideDrawer: React.FC<SideDrawerProps> = ({
                   </div>
                   <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
                 </a>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    openPlayStoreReview();
+                  }}
+                  className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition text-left cursor-pointer"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Star className="h-4 w-4 text-amber-500 fill-amber-400" />
+                    <span className="font-semibold">Rate on Play Store</span>
+                  </div>
+                  <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
+                </button>
 
                 <button
                   type="button"
