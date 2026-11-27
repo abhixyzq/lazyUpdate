@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
+import { saveFileUniversal } from '@/lib/nativeDownload';
 import {
   Upload,
   Download,
@@ -226,13 +227,18 @@ export const ImageResizerTool: React.FC = () => {
   };
 
   // Download Output
-  const handleDownload = () => {
+  const handleDownload = async () => {
     if (!resizedDataUrl) return;
     const ext = outputFormat === 'image/png' ? 'png' : outputFormat === 'image/webp' ? 'webp' : 'jpg';
-    const link = document.createElement('a');
-    link.href = resizedDataUrl;
-    link.download = `${fileName}-resized-${Date.now()}.${ext}`;
-    link.click();
+    try {
+      await saveFileUniversal({
+        filename: `${fileName}-resized-${Date.now()}.${ext}`,
+        data: resizedDataUrl,
+        mimeType: outputFormat,
+      });
+    } catch (err) {
+      console.error('Image download error:', err);
+    }
   };
 
   // Reset Image

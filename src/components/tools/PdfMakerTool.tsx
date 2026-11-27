@@ -2,6 +2,7 @@
 
 import React, { useState, useRef } from 'react';
 import { jsPDF } from 'jspdf';
+import { saveFileUniversal } from '@/lib/nativeDownload';
 import {
   Upload,
   Download,
@@ -235,7 +236,12 @@ export const PdfMakerTool: React.FC = () => {
       }
 
       const cleanTitle = (documentTitle || 'Lazy-PU-Document').replace(/[^a-zA-Z0-9_-]/g, '_');
-      doc.save(`${cleanTitle}-${Date.now()}.pdf`);
+      const pdfDataUri = doc.output('datauristring');
+      await saveFileUniversal({
+        filename: `${cleanTitle}-${Date.now()}.pdf`,
+        data: pdfDataUri,
+        mimeType: 'application/pdf',
+      });
     } catch (err) {
       console.error('PDF Generation Error:', err);
     } finally {

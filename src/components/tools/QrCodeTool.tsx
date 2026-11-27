@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import QRCode from 'qrcode';
+import { saveFileUniversal } from '@/lib/nativeDownload';
 import {
   Download,
   Share2,
@@ -103,51 +104,68 @@ export const QrCodeTool: React.FC = () => {
   }, [text, mode, fgColor, bgColor, size, errorCorrectionLevel, margin, upiId, upiName, upiAmount, wifiSsid, wifiPassword, wifiEncryption]);
 
   // Download Handler (PNG, JPG, SVG)
-  const handleDownload = (format: 'png' | 'jpg' | 'svg') => {
-    if (format === 'svg') {
-      if (!svgString) return;
-      const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `lazy-pu-qr-${Date.now()}.svg`;
-      link.click();
-      URL.revokeObjectURL(url);
-      return;
-    }
-
-    if (!canvasRef.current) return;
-    const canvas = canvasRef.current;
-
-    if (format === 'png') {
-      const dataUrl = canvas.toDataURL('image/png');
-      const link = document.createElement('a');
-      link.href = dataUrl;
-      link.download = `lazy-pu-qr-${Date.now()}.png`;
-      link.click();
-    } else if (format === 'jpg') {
-      // Create offscreen canvas with solid background to prevent black JPG artifacts
-      const offscreen = document.createElement('canvas');
-      offscreen.width = canvas.width;
-      offscreen.height = canvas.height;
-      const ctx = offscreen.getContext('2d');
-      if (ctx) {
-        ctx.fillStyle = bgColor || '#ffffff';
-        ctx.fillRect(0, 0, offscreen.width, offscreen.height);
-        ctx.drawImage(canvas, 0, 0);
-        const dataUrl = offscreen.toDataURL('image/jpeg', 0.95);
-        const link = document.createElement('a');
-        link.href = dataUrl;
-        link.download = `lazy-pu-qr-${Date.now()}.jpg`;
-        link.click();
+  const handleDownload = async (format: 'png' | 'jpg' | 'svg') => {
+    try {
+      if (format === 'svg') {
+        if (!svgString) return;
+        await saveFileUniversal({
+          filename: `lazy-pu-qr-${Date.now()}.svg`,
+          data: svgString,
+          mimeType: 'image/svg+xml;charset=utf-8',
+          isPlainText: true,
+        });
+        return;
       }
+
+      if (!canvasRef.current) return;
+      const canvas = canvasRef.current;
+
+      if (format === 'png') {
+        const dataUrl = canvas.toDataURL('image/png');
+        await saveFileUniversal({
+          filename: `lazy-pu-qr-${Date.now()}.png`,
+          data: dataUrl,
+          mimeType: 'image/png',
+        });
+      } else if (format === 'jpg') {
+        // Create offscreen canvas with solid background to prevent black JPG artifacts
+        const offscreen = document.createElement('canvas');
+        offscreen.width = canvas.width;
+        offscreen.height = canvas.height;
+        const ctx = offscreen.getContext('2d');
+        if (ctx) {
+          ctx.fillStyle = bgColor || '#ffffff';
+          ctx.fillRect(0, 0, offscreen.width, offscreen.height);
+          ctx.drawImage(canvas, 0, 0);
+          const dataUrl = offscreen.toDataURL('image/jpeg', 0.95);
+          await saveFileUniversal({
+            filename: `lazy-pu-qr-${Date.now()}.jpg`,
+            data: dataUrl,
+            mimeType: 'image/jpeg',
+          });
+        }
+      }
+    } catch (err) {
+      console.error('QR download error:', err);
     }
   };
 
-  // Share Handler (Web Share API for Android/Mobile)
+  // Share Handler (Native Capacitor Share on Android/iOS, Web Share API on browser)
   const handleShare = async () => {
     if (!canvasRef.current) return;
     try {
+      const { Capacitor } = await import('@capacitor/core');
+      if (Capacitor.isNativePlatform()) {
+        const dataUrl = canvasRef.current.toDataURL('image/png');
+        await saveFileUniversal({
+          filename: `lazy-pu-qrcode-${Date.now()}.png`,
+          data: dataUrl,
+          mimeType: 'image/png',
+          openShareSheet: true,
+        });
+        return;
+      }
+
       if (navigator.share) {
         canvasRef.current.toBlob(async (blob) => {
           if (!blob) return;
