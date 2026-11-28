@@ -48,7 +48,6 @@ export const StudentPortalHero: React.FC<StudentPortalHeroProps> = ({
             className="relative flex h-9 w-9 items-center justify-center rounded-xl hover:bg-white/10 text-white/90 hover:text-white transition active:scale-95 cursor-pointer"
           >
             <Bell className="h-5 w-5 stroke-[2.2]" />
-            <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-[#0c2b66]" />
           </Link>
 
           {/* Sidebar Menu Icon */}
