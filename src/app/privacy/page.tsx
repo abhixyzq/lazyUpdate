@@ -49,7 +49,7 @@ export default function PrivacyAndDisclaimerPage() {
     { label: 'Data Collection', href: '#data-collection' },
     { label: 'Permissions', href: '#permissions' },
     { label: 'Local Storage', href: '#local-storage' },
-    { label: 'Zero-Ads', href: '#zero-ads' },
+    { label: 'Banner Ads', href: '#ads-policy' },
     { label: 'Legal Rights', href: '#legal-rights' },
     { label: 'Contact', href: '#contact' },
   ];
@@ -59,7 +59,7 @@ export default function PrivacyAndDisclaimerPage() {
       {/* 1. Universal Top Navigation */}
       <SubpageHeader
         title="Privacy Policy & Legal"
-        subtitle="Last Updated: October 2026 • Official Data Safety"
+        subtitle="Last Updated: November 2026 • Data Safety & Compliance"
       />
 
       <main className="mx-auto max-w-2xl px-4 pt-4 sm:pt-6 space-y-6">
@@ -76,12 +76,12 @@ export default function PrivacyAndDisclaimerPage() {
                   Privacy Policy & Data Protection
                 </h1>
                 <p className="text-[11px] text-slate-500">
-                  Version 2.4 • Effective Date: October 17, 2026
+                  Version 2.5 • Effective Date: November 30, 2026
                 </p>
               </div>
             </div>
             <span className="inline-flex items-center gap-1 rounded-full bg-yellow-100/80 border border-yellow-200 px-2.5 py-1 text-[11px] font-semibold text-amber-900">
-              <CheckCircle2 className="h-3 w-3 text-amber-700" /> Zero Data Collected
+              <CheckCircle2 className="h-3 w-3 text-amber-700" /> Privacy-First & Transparent
             </span>
           </div>
 
@@ -95,10 +95,10 @@ export default function PrivacyAndDisclaimerPage() {
               <code className="rounded bg-slate-100 px-1 py-0.5 text-slate-800 font-mono text-[11px]">com.lazypu.app</code>).
             </p>
             <p>
-              Lazy PU is an open-access, student-centric academic companion built to deliver lightning-fast access to Patna University syllabi, past examination papers, official public circulars, and offline student utility calculators.
+              Lazy PU is an open-access, student-centric academic companion built to deliver fast access to Patna University syllabi, past examination papers, public circulars, and offline student utility tools.
             </p>
             <p className="font-medium text-slate-800">
-              Your digital privacy is our paramount priority. We operate under a fundamental zero-knowledge principle: we do not collect, monetize, store on remote servers, or sell any personal data belonging to any student or user.
+              Your privacy is our priority. We do not require accounts or sell personal data. Core tools run 100% on your device; if you voluntarily submit our Feedback form, your contact details are used solely to reply, and Google AdMob/AdSense may process device Advertising IDs to serve non-intrusive banner ads.
             </p>
           </div>
 
@@ -240,6 +240,10 @@ export default function PrivacyAndDisclaimerPage() {
                 <span className="font-bold text-slate-900 text-xs shrink-0 w-36">Custom Timetable:</span>
                 <span className="text-[11px] text-slate-600">Your custom class schedule and subject names are saved locally.</span>
               </li>
+              <li className="flex items-start gap-2.5 rounded-xl bg-slate-50/60 p-2.5 border border-slate-100">
+                <span className="font-bold text-slate-900 text-xs shrink-0 w-36">Student Tools (PDF/Image):</span>
+                <span className="text-[11px] text-slate-600">Photo resizing, PDF creation, and QR generation happen 100% locally on your device. No photos or documents are ever uploaded to external servers; exported files save to your device&apos;s <code className="font-mono text-[10px]">Documents/LazyPU</code> folder.</span>
+              </li>
             </ul>
 
             {/* Clear Data Action */}
@@ -317,19 +321,33 @@ export default function PrivacyAndDisclaimerPage() {
                 Used exclusively if the student schedules a local alarm reminder for a specific lecture on their custom timetable. It functions entirely on-device via AlarmManager without remote server communication.
               </p>
             </div>
+
+            <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3.5 space-y-1">
+              <div className="flex items-center justify-between">
+                <code className="text-xs font-mono font-bold text-slate-800">com.google.android.gms.permission.AD_ID</code>
+                <span className="text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200/70 px-2 py-0.5 rounded-full">Google AdMob SDK</span>
+              </div>
+              <p className="text-[11px] text-slate-500 leading-normal">
+                Automatically used by the Google Mobile Ads (AdMob) SDK to serve non-intrusive banner advertisements, prevent ad fraud, and support basic ad frequency/analytics. You can reset or opt out of personalized ads anytime in Android Settings → Privacy → Ads.
+              </p>
+            </div>
           </div>
         </section>
 
         {/* 5. Banner Ads & Anti-Tracking Policy */}
-        <section id="zero-ads" className="rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs space-y-4">
+        <section id="ads-policy" className="rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs space-y-4">
           <div className="flex items-center gap-2 text-slate-900 font-bold text-sm sm:text-base border-b border-slate-100 pb-3">
             <Cpu className="h-5 w-5 text-[#0a2558] shrink-0" />
-            <h2>Non-Intrusive Banner Ads & Privacy Policy</h2>
+            <h2>Non-Intrusive Banner Ads &amp; Third-Party Disclosure</h2>
           </div>
 
           <div className="space-y-3 text-xs sm:text-[13px] text-slate-600 leading-relaxed">
             <p>
-              To keep Lazy PU 100% free for all students, standard non-intrusive banner advertisements may be served via <strong>Google AdMob</strong>. Students will never be subjected to intrusive popups or blocking video interstitials.
+              To keep Lazy PU 100% free for all students, standard non-intrusive banner advertisements are served via <strong>Google AdMob</strong> (on Android) and <strong>Google AdSense</strong> (on Web). Google may collect device identifiers (such as the Android Advertising ID), IP address, and basic interaction diagnostics to deliver and measure ads. Learn more in{' '}
+              <a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer" className="text-[#0a2558] underline font-semibold">
+                Google’s Privacy Policy
+              </a>
+              . Students are never subjected to intrusive popups or blocking video interstitials.
             </p>
             <div className="grid gap-2 sm:grid-cols-2 pt-1 text-slate-700">
               <div className="rounded-xl border border-amber-100 bg-amber-50/40 p-3 flex items-start gap-2">
