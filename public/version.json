@@ -1,15 +1,15 @@
 {
-  "version": "1.0.6",
-  "versionCode": 6,
-  "releaseDate": "2026-11-27",
-  "title": "Lazy PU v1.0.6 Update Available! 🚀",
-  "message": "Exciting new update! Introducing the Student Tools suite (QR Code Maker, Image Resizer & PDF Maker), lightning fast launch speed, and single-tap syllabus tracker.",
+  "version": "1.0.8",
+  "versionCode": 8,
+  "releaseDate": "2026-12-01",
+  "title": "Lazy PU v1.0.8 Update Available! 🚀",
+  "message": "50% smaller app size, faster loading, fixed Android notch styling, and redesigned Anti-Ragging safety hub.",
   "features": [
-    "New Student Tools Suite: QR Code Maker, Image Resizer & PDF Maker",
-    "Instant app startup speed with zero splash screen lag",
-    "Single-tap syllabus completion & hold to Ask AI",
-    "Image resizer for exam forms (<50KB photo, <20KB signature)",
-    "Full offline privacy for student documents and tools"
+    "Nearly 50% smaller app download size & faster startup",
+    "Fixed Android 15/16 status bar & notch styling",
+    "Redesigned Anti-Ragging & Campus Safety page",
+    "Native Android downloads for QR, Image Resizer & PDF Maker",
+    "Updated Privacy Policy & overall UI polish"
   ],
   "forceUpdate": false,
   "downloadUrl": "https://play.google.com/store/apps/details?id=com.lazypu.app",
