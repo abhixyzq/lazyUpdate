@@ -1,12 +1,12 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AdConfig,
   getCachedAdConfig,
   fetchAdConfig,
   subscribeToAdConfig,
-  resolveActiveAdMode,
+  getActiveCustomBanners,
   trackCustomBannerEvent,
   isValidHttpUrl,
 } from '@/services/adConfigService';
@@ -34,7 +34,8 @@ export const AdMobBanner: React.FC<AdMobBannerProps> = ({
   const isPushed = useRef(false);
 
   const [adConfig, setAdConfig] = useState<AdConfig>(() => getCachedAdConfig());
-  const [customImgFailed, setCustomImgFailed] = useState(false);
+  const [failedBannerIds, setFailedBannerIds] = useState<Record<string, boolean>>({});
+  const [activeIndex, setActiveIndex] = useState<number>(0);
   const [customBannerHeight, setCustomBannerHeight] = useState(0);
   const [isAdLoaded, setIsAdLoaded] = useState(false);
   const [isNativeApp, setIsNativeApp] = useState(false);
@@ -49,7 +50,7 @@ export const AdMobBanner: React.FC<AdMobBannerProps> = ({
       const latest = await fetchAdConfig();
       if (active) {
         setAdConfig(latest);
-        setCustomImgFailed(false);
+        setFailedBannerIds({});
       }
     };
 
@@ -57,7 +58,7 @@ export const AdMobBanner: React.FC<AdMobBannerProps> = ({
     const unsubscribe = subscribeToAdConfig((updated) => {
       if (active) {
         setAdConfig(updated);
-        setCustomImgFailed(false);
+        setFailedBannerIds({});
       }
     });
 
@@ -78,11 +79,50 @@ export const AdMobBanner: React.FC<AdMobBannerProps> = ({
     };
   }, []);
 
-  // Resolve effective mode (if custom banner image fails to load, gracefully fall back)
-  let effectiveMode = resolveActiveAdMode(adConfig);
-  if (effectiveMode === 'custom' && customImgFailed) {
-    effectiveMode = adConfig.admobEnabled ? 'admob' : 'none';
-  }
+  // Filter valid active banners (excluding any whose image failed to load)
+  const playableBanners = useMemo(() => {
+    return getActiveCustomBanners(adConfig).filter((b) => !failedBannerIds[b.id]);
+  }, [adConfig, failedBannerIds]);
+
+  const effectiveMode: 'custom' | 'admob' | 'none' =
+    playableBanners.length > 0
+      ? 'custom'
+      : adConfig.admobEnabled
+      ? 'admob'
+      : 'none';
+
+  // Pick a random starting banner whenever the playable banner list changes
+  useEffect(() => {
+    if (playableBanners.length === 0) {
+      setActiveIndex(0);
+      return;
+    }
+    setActiveIndex(Math.floor(Math.random() * playableBanners.length));
+  }, [playableBanners.length, adConfig.updatedAt]);
+
+  // Auto-rotate randomly every ~15 seconds (configurable) when multiple banners are active
+  useEffect(() => {
+    if (effectiveMode !== 'custom' || playableBanners.length <= 1) return;
+
+    const intervalMs = Math.max(5, adConfig.rotationIntervalSec || 15) * 1000;
+    const timer = setInterval(() => {
+      setActiveIndex((prev) => {
+        if (playableBanners.length <= 1) return 0;
+        let next = Math.floor(Math.random() * playableBanners.length);
+        if (next === prev) {
+          next = (prev + 1) % playableBanners.length;
+        }
+        return next;
+      });
+    }, intervalMs);
+
+    return () => clearInterval(timer);
+  }, [effectiveMode, playableBanners.length, adConfig.rotationIntervalSec]);
+
+  const currentCustomBanner =
+    playableBanners.length > 0
+      ? playableBanners[activeIndex % playableBanners.length]
+      : null;
 
   // Measure custom footer height dynamically so content above never gets overlapped
   useEffect(() => {
@@ -101,7 +141,7 @@ export const AdMobBanner: React.FC<AdMobBannerProps> = ({
     observer.observe(el);
 
     return () => observer.disconnect();
-  }, [effectiveMode, isFixed, adConfig.customBanner.imageUrl]);
+  }, [effectiveMode, isFixed, currentCustomBanner?.id, currentCustomBanner?.imageUrl]);
 
   // Handle Native AdMob & Web AdSense lifecycle according to effectiveMode
   useEffect(() => {
@@ -140,7 +180,6 @@ export const AdMobBanner: React.FC<AdMobBannerProps> = ({
 
           if (cancelled) return;
 
-          // If mode is 'custom' or 'none', hide & remove any active AdMob banner and clear space
           if (effectiveMode !== 'admob') {
             if (nativeBannerVisible) {
               nativeBannerVisible = false;
@@ -310,12 +349,12 @@ export const AdMobBanner: React.FC<AdMobBannerProps> = ({
     };
   }, [adClient, adSlot, isFixed, effectiveMode]);
 
-  const handleCustomBannerLoad = () => {
+  const handleCustomBannerLoad = (bannerId: string) => {
     try {
-      const impKey = `lazy_pu_banner_imp_${adConfig.updatedAt}`;
+      const impKey = `lazy_pu_banner_imp_${bannerId}`;
       if (typeof sessionStorage !== 'undefined' && !sessionStorage.getItem(impKey)) {
         sessionStorage.setItem(impKey, '1');
-        trackCustomBannerEvent('impression');
+        trackCustomBannerEvent(bannerId, 'impression');
       }
     } catch {
       // Ignore sessionStorage errors
@@ -323,10 +362,11 @@ export const AdMobBanner: React.FC<AdMobBannerProps> = ({
   };
 
   const handleCustomBannerClick = async () => {
-    const dest = adConfig.customBanner.destinationUrl;
+    if (!currentCustomBanner) return;
+    const dest = currentCustomBanner.destinationUrl;
     if (!isValidHttpUrl(dest)) return;
 
-    trackCustomBannerEvent('click');
+    trackCustomBannerEvent(currentCustomBanner.id, 'click');
 
     try {
       const { Capacitor } = await import('@capacitor/core');
@@ -345,8 +385,8 @@ export const AdMobBanner: React.FC<AdMobBannerProps> = ({
     return null;
   }
 
-  // Priority 1: Custom Banner Advertisement (renders above bottom edge on both App & Web)
-  if (effectiveMode === 'custom') {
+  // Priority 1: Custom Rotating Banner Advertisement
+  if (effectiveMode === 'custom' && currentCustomBanner) {
     if (!isFixed) {
       return null;
     }
@@ -363,18 +403,24 @@ export const AdMobBanner: React.FC<AdMobBannerProps> = ({
         <aside
           ref={customFooterRef}
           aria-label="Sponsored Banner"
-          className={`fixed bottom-0 inset-x-0 z-30 w-full bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-4px_20px_rgba(10,37,88,0.08)] px-2 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] flex flex-col items-center justify-center ${className}`}
+          className={`fixed bottom-0 inset-x-0 z-30 w-full bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-4px_20px_rgba(10,37,88,0.08)] px-2 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] flex flex-col items-center justify-center transition-opacity duration-300 ${className}`}
         >
           <button
+            key={currentCustomBanner.id}
             type="button"
             onClick={handleCustomBannerClick}
-            className="w-full max-w-[468px] flex flex-col items-center justify-center cursor-pointer active:scale-[0.99] transition focus:outline-hidden"
+            className="w-full max-w-[468px] flex flex-col items-center justify-center cursor-pointer active:scale-[0.99] transition focus:outline-hidden animate-in fade-in duration-300"
           >
             <img
-              src={adConfig.customBanner.imageUrl}
-              alt="Sponsored Promotion"
-              onLoad={handleCustomBannerLoad}
-              onError={() => setCustomImgFailed(true)}
+              src={currentCustomBanner.imageUrl}
+              alt={currentCustomBanner.title || 'Sponsored Promotion'}
+              onLoad={() => handleCustomBannerLoad(currentCustomBanner.id)}
+              onError={() =>
+                setFailedBannerIds((prev) => ({
+                  ...prev,
+                  [currentCustomBanner.id]: true,
+                }))
+              }
               className="w-full h-auto max-h-[76px] object-contain rounded-lg"
             />
           </button>

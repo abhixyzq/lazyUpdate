@@ -2,7 +2,9 @@
 
 import { supabase } from '@/lib/supabase';
 
-export interface CustomBannerConfig {
+export interface CustomBannerItem {
+  id: string;
+  title?: string;
   enabled: boolean;
   imageUrl: string;
   storagePath?: string;
@@ -15,20 +17,33 @@ export interface CustomBannerConfig {
 
 export interface AdConfig {
   admobEnabled: boolean;
-  customBanner: CustomBannerConfig;
+  customBannerEnabled: boolean;
+  rotationIntervalSec: number;
+  customBanners: CustomBannerItem[];
+  // Legacy single-banner field kept optional for backward compatibility
+  customBanner?: Omit<CustomBannerItem, 'id'>;
   updatedAt: string;
 }
 
 export type ActiveAdMode = 'custom' | 'admob' | 'none';
 
 const AD_CONFIG_SETTING_KEY = 'ad_config';
-const AD_CONFIG_CACHE_KEY = 'lazy_pu_ad_config_v1';
+const AD_CONFIG_CACHE_KEY = 'lazy_pu_ad_config_v2';
 const STORAGE_BUCKET = 'ad-banners';
 
 export const DEFAULT_AD_CONFIG: AdConfig = {
   admobEnabled: true,
-  customBanner: {
-    enabled: false,
+  customBannerEnabled: false,
+  rotationIntervalSec: 15,
+  customBanners: [],
+  updatedAt: new Date(0).toISOString(),
+};
+
+export function createEmptyBanner(): CustomBannerItem {
+  return {
+    id: `banner_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    title: '',
+    enabled: true,
     imageUrl: '',
     storagePath: '',
     destinationUrl: '',
@@ -36,9 +51,8 @@ export const DEFAULT_AD_CONFIG: AdConfig = {
     expiryDate: '',
     impressions: 0,
     clicks: 0,
-  },
-  updatedAt: new Date(0).toISOString(),
-};
+  };
+}
 
 /**
  * Validates that a destination URL is strictly HTTP or HTTPS.
@@ -60,7 +74,7 @@ export function isWithinSchedule(startDate?: string, expiryDate?: string): {
   active: boolean;
   status: 'active' | 'scheduled' | 'expired';
 } {
-  const today = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+  const today = new Date().toISOString().slice(0, 10);
   if (startDate && startDate.trim() && today < startDate.trim()) {
     return { active: false, status: 'scheduled' };
   }
@@ -71,40 +85,70 @@ export function isWithinSchedule(startDate?: string, expiryDate?: string): {
 }
 
 /**
+ * Returns all custom banners that are enabled, valid, and within their active schedule.
+ */
+export function getActiveCustomBanners(config: AdConfig): CustomBannerItem[] {
+  if (!config.customBannerEnabled) return [];
+  return (config.customBanners || []).filter((banner) => {
+    const hasImage = Boolean(banner.imageUrl?.trim());
+    const validUrl = isValidHttpUrl(banner.destinationUrl || '');
+    const schedule = isWithinSchedule(banner.startDate, banner.expiryDate);
+    return banner.enabled && hasImage && validUrl && schedule.active;
+  });
+}
+
+/**
  * Resolves ad display priority:
- * 1. Custom Banner (if enabled, valid image, valid HTTP/HTTPS URL, and within schedule)
+ * 1. Custom Banners (if master toggle enabled & at least 1 valid active banner exists)
  * 2. AdMob (if enabled)
  * 3. None (hide all ad containers & reserved space)
  */
 export function resolveActiveAdMode(config: AdConfig): ActiveAdMode {
-  const { customBanner, admobEnabled } = config;
-  const hasImage = Boolean(customBanner?.imageUrl?.trim());
-  const validUrl = isValidHttpUrl(customBanner?.destinationUrl || '');
-  const schedule = isWithinSchedule(customBanner?.startDate, customBanner?.expiryDate);
-
-  if (customBanner?.enabled && hasImage && validUrl && schedule.active) {
+  if (getActiveCustomBanners(config).length > 0) {
     return 'custom';
   }
-  if (admobEnabled) {
+  if (config.admobEnabled) {
     return 'admob';
   }
   return 'none';
 }
 
+function normalizeBanner(b: Partial<CustomBannerItem>, idx: number): CustomBannerItem {
+  return {
+    id: b.id || `banner_legacy_${idx}`,
+    title: b.title || '',
+    enabled: typeof b.enabled === 'boolean' ? b.enabled : true,
+    imageUrl: b.imageUrl || '',
+    storagePath: b.storagePath || '',
+    destinationUrl: b.destinationUrl || '',
+    startDate: b.startDate || '',
+    expiryDate: b.expiryDate || '',
+    impressions: Number(b.impressions) || 0,
+    clicks: Number(b.clicks) || 0,
+  };
+}
+
 function normalizeAdConfig(raw: Partial<AdConfig> | null | undefined): AdConfig {
   if (!raw || typeof raw !== 'object') return DEFAULT_AD_CONFIG;
+
+  let banners: CustomBannerItem[] = [];
+  if (Array.isArray(raw.customBanners)) {
+    banners = raw.customBanners.map((b, i) => normalizeBanner(b, i));
+  } else if (raw.customBanner && (raw.customBanner.imageUrl || raw.customBanner.destinationUrl)) {
+    // Auto-migrate legacy single customBanner into array
+    banners = [normalizeBanner(raw.customBanner, 0)];
+  }
+
+  const masterCustomEnabled =
+    typeof raw.customBannerEnabled === 'boolean'
+      ? raw.customBannerEnabled
+      : Boolean(raw.customBanner?.enabled);
+
   return {
     admobEnabled: typeof raw.admobEnabled === 'boolean' ? raw.admobEnabled : true,
-    customBanner: {
-      enabled: Boolean(raw.customBanner?.enabled),
-      imageUrl: raw.customBanner?.imageUrl || '',
-      storagePath: raw.customBanner?.storagePath || '',
-      destinationUrl: raw.customBanner?.destinationUrl || '',
-      startDate: raw.customBanner?.startDate || '',
-      expiryDate: raw.customBanner?.expiryDate || '',
-      impressions: Number(raw.customBanner?.impressions) || 0,
-      clicks: Number(raw.customBanner?.clicks) || 0,
-    },
+    customBannerEnabled: masterCustomEnabled,
+    rotationIntervalSec: Math.max(5, Number(raw.rotationIntervalSec) || 15),
+    customBanners: banners,
     updatedAt: raw.updatedAt || new Date().toISOString(),
   };
 }
@@ -169,11 +213,14 @@ export async function saveAdConfig(config: AdConfig): Promise<{ success: boolean
     }
 
     const payload: AdConfig = {
-      ...config,
-      customBanner: {
-        ...config.customBanner,
-        destinationUrl: config.customBanner.destinationUrl.trim(),
-      },
+      admobEnabled: config.admobEnabled,
+      customBannerEnabled: config.customBannerEnabled,
+      rotationIntervalSec: Math.max(5, Number(config.rotationIntervalSec) || 15),
+      customBanners: config.customBanners.map((b) => ({
+        ...b,
+        title: (b.title || '').trim(),
+        destinationUrl: b.destinationUrl.trim(),
+      })),
       updatedAt: new Date().toISOString(),
     };
 
@@ -219,13 +266,17 @@ export async function uploadCustomBannerImage(file: File): Promise<{
     return { url: '', error: 'Image size must be under 5 MB.' };
   }
 
-  // Compress/resize cleanly for fast mobile delivery while preserving aspect ratio
   const processedBlob = await compressBannerToBlob(file);
 
   if (supabase) {
     try {
-      const ext = processedBlob.type === 'image/png' ? 'png' : processedBlob.type === 'image/webp' ? 'webp' : 'jpg';
-      const filePath = `banners/banner-${Date.now()}.${ext}`;
+      const ext =
+        processedBlob.type === 'image/png'
+          ? 'png'
+          : processedBlob.type === 'image/webp'
+          ? 'webp'
+          : 'jpg';
+      const filePath = `banners/banner-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.${ext}`;
       const { error: uploadError } = await supabase.storage
         .from(STORAGE_BUCKET)
         .upload(filePath, processedBlob, {
@@ -260,27 +311,33 @@ export async function deleteCustomBannerImage(storagePath?: string): Promise<voi
 }
 
 /**
- * Increments impression or click counter for the active custom banner.
+ * Increments impression or click counter for a specific custom banner ID.
  */
-export async function trackCustomBannerEvent(type: 'impression' | 'click'): Promise<void> {
-  if (!supabase) return;
+export async function trackCustomBannerEvent(
+  bannerId: string,
+  type: 'impression' | 'click'
+): Promise<void> {
+  if (!supabase || !bannerId) return;
   try {
     const current = await fetchAdConfig();
-    if (!current.customBanner.enabled || !current.customBanner.imageUrl) return;
+    if (!current.customBannerEnabled) return;
+
+    let changed = false;
+    const updatedBanners = current.customBanners.map((b) => {
+      if (b.id !== bannerId) return b;
+      changed = true;
+      return {
+        ...b,
+        impressions: type === 'impression' ? b.impressions + 1 : b.impressions,
+        clicks: type === 'click' ? b.clicks + 1 : b.clicks,
+      };
+    });
+
+    if (!changed) return;
 
     const updated: AdConfig = {
       ...current,
-      customBanner: {
-        ...current.customBanner,
-        impressions:
-          type === 'impression'
-            ? current.customBanner.impressions + 1
-            : current.customBanner.impressions,
-        clicks:
-          type === 'click'
-            ? current.customBanner.clicks + 1
-            : current.customBanner.clicks,
-      },
+      customBanners: updatedBanners,
     };
 
     await supabase.from('app_settings').upsert({
@@ -378,11 +435,7 @@ function compressBannerToBlob(file: File): Promise<Blob> {
       ctx.drawImage(img, 0, 0, targetW, targetH);
 
       const outputMime = file.type === 'image/png' ? 'image/webp' : file.type;
-      canvas.toBlob(
-        (blob) => resolve(blob || file),
-        outputMime,
-        0.86
-      );
+      canvas.toBlob((blob) => resolve(blob || file), outputMime, 0.86);
     };
 
     img.onerror = () => {
