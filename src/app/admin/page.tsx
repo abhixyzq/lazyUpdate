@@ -19,12 +19,12 @@ import {
   Globe,
   Radio,
   TrendingUp,
-  Bell,
-  Check,
   Building2,
   Edit2,
   Search,
+  Megaphone,
 } from 'lucide-react';
+import { AdManagementSection } from '@/components/admin/AdManagementSection';
 import { supabase } from '@/lib/supabase';
 import type { User } from '@supabase/supabase-js';
 import { ContributorItem } from '@/data/contributors';
@@ -38,8 +38,6 @@ import {
 import {
   subscribeToLivePresence,
   getDeviceAnalyticsAsync,
-  getRemoteAppSetting,
-  setRemoteAppSetting,
   PresenceStats,
   DeviceAnalytics,
 } from '@/services/telemetryService';
@@ -55,7 +53,7 @@ export default function AdminPage() {
   const [errorMsg, setErrorMsg] = useState('');
 
   // Active Admin Tab
-  const [activeTab, setActiveTab] = useState<'analytics' | 'contributors' | 'broadcast'>('contributors');
+  const [activeTab, setActiveTab] = useState<'analytics' | 'contributors' | 'ads'>('contributors');
 
   // Contributors Management State
   const [adminContributors, setAdminContributors] = useState<ContributorItem[]>([]);
@@ -87,12 +85,6 @@ export default function AdminPage() {
     recentDevices: [],
   });
 
-  // Remote Broadcast / Announcement Ticker
-  const [tickerText, setTickerText] = useState('PU UG Exam Forms & Semester Results Portal Live • Download Syllabi & PYQs');
-  const [tickerEnabled, setTickerEnabled] = useState(true);
-  const [isSavingTicker, setIsSavingTicker] = useState(false);
-  const [tickerSavedSuccess, setTickerSavedSuccess] = useState(false);
-
   // Toast Notification
   const [inlineToast, setInlineToast] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
   const showToast = (type: 'success' | 'error', msg: string) => {
@@ -118,17 +110,7 @@ export default function AdminPage() {
       const devAnalytics = await getDeviceAnalyticsAsync();
       setDeviceStats(devAnalytics);
 
-      // 2. Remote Ticker Setting
-      const tickerSetting = await getRemoteAppSetting('ticker', {
-        enabled: true,
-        text: 'PU UG Exam Forms & Semester Results Portal Live • Download Syllabi & PYQs',
-      });
-      if (tickerSetting) {
-        setTickerText(tickerSetting.text || '');
-        setTickerEnabled(tickerSetting.enabled ?? true);
-      }
-
-      // 3. Contributors Data
+      // 2. Contributors Data
       await loadContributorsData();
     } catch {
       // ignore
@@ -219,24 +201,6 @@ export default function AdminPage() {
     }
     setCurrentUser(null);
     setIsAuthenticated(false);
-  };
-
-  const handleSaveTicker = async () => {
-    setIsSavingTicker(true);
-    setTickerSavedSuccess(false);
-    const success = await setRemoteAppSetting('ticker', {
-      enabled: tickerEnabled,
-      text: tickerText.trim(),
-      updatedAt: new Date().toISOString(),
-    });
-    setIsSavingTicker(false);
-    if (success) {
-      setTickerSavedSuccess(true);
-      setTimeout(() => setTickerSavedSuccess(false), 3000);
-      showToast('success', 'Announcement ticker broadcasted live!');
-    } else {
-      showToast('error', 'Failed to update ticker. Check Supabase connection.');
-    }
   };
 
   const handleOpenAddContributor = () => {
@@ -523,18 +487,6 @@ export default function AdminPage() {
           </button>
 
           <button
-            onClick={() => setActiveTab('broadcast')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
-              activeTab === 'broadcast'
-                ? 'bg-slate-900 text-white shadow-2xs'
-                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            <Bell className="h-3.5 w-3.5" />
-            <span>Broadcast Ticker</span>
-          </button>
-
-          <button
             onClick={() => setActiveTab('analytics')}
             className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
               activeTab === 'analytics'
@@ -544,6 +496,18 @@ export default function AdminPage() {
           >
             <TrendingUp className="h-3.5 w-3.5" />
             <span>Live Analytics & Devices</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('ads')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
+              activeTab === 'ads'
+                ? 'bg-slate-900 text-white shadow-2xs'
+                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            <Megaphone className="h-3.5 w-3.5" />
+            <span>Ad Management</span>
           </button>
         </div>
 
@@ -713,72 +677,12 @@ export default function AdminPage() {
         )}
 
         {/* ============================================================ */}
-        {/* TAB 2: BROADCAST TICKER & REMOTE SETTINGS                   */}
+        {/* TAB 3: AD MANAGEMENT                                        */}
         {/* ============================================================ */}
-        {activeTab === 'broadcast' && (
-          <div className="space-y-4">
-            <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs space-y-4">
-              <div>
-                <h3 className="text-sm font-black text-slate-900 flex items-center gap-1.5">
-                  <Bell className="h-4 w-4 text-amber-500" />
-                  <span>Remote Announcement Ticker</span>
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  The message entered here broadcasts instantly to all active students on the Home page top notification strip.
-                </p>
-              </div>
-
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Broadcast Message Text
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={tickerText}
-                    onChange={(e) => setTickerText(e.target.value)}
-                    placeholder="Enter urgent circular, exam routine or notice alert..."
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs font-medium text-slate-900 focus:bg-white focus:outline-hidden leading-relaxed shadow-2xs"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between pt-1">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={tickerEnabled}
-                      onChange={(e) => setTickerEnabled(e.target.checked)}
-                      className="h-4 w-4 rounded-md border-slate-300 text-blue-600 focus:ring-blue-500"
-                    />
-                    <span className="text-xs font-bold text-slate-700">
-                      Show on Home Page
-                    </span>
-                  </label>
-
-                  <button
-                    onClick={handleSaveTicker}
-                    disabled={isSavingTicker}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-black px-4 py-2 text-xs transition active:scale-95 shadow-xs cursor-pointer"
-                  >
-                    {isSavingTicker ? (
-                      'Broadcasting...'
-                    ) : tickerSavedSuccess ? (
-                      <>
-                        <Check className="h-3.5 w-3.5 text-[#fde047]" />
-                        <span>Saved Live!</span>
-                      </>
-                    ) : (
-                      'Save & Broadcast'
-                    )}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
+        {activeTab === 'ads' && <AdManagementSection showToast={showToast} />}
 
         {/* ============================================================ */}
-        {/* TAB 3: LIVE ANALYTICS & DEVICES                             */}
+        {/* TAB 2: LIVE ANALYTICS & DEVICES                             */}
         {/* ============================================================ */}
         {activeTab === 'analytics' && (
           <div className="space-y-4">

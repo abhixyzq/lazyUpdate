@@ -1,6 +1,15 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import {
+  AdConfig,
+  getCachedAdConfig,
+  fetchAdConfig,
+  subscribeToAdConfig,
+  resolveActiveAdMode,
+  trackCustomBannerEvent,
+  isValidHttpUrl,
+} from '@/services/adConfigService';
 
 interface AdMobBannerProps {
   adSlot?: string;
@@ -9,9 +18,9 @@ interface AdMobBannerProps {
   isFixed?: boolean;
 }
 
-// Module-level state so native AdMob initializes and shows once across route changes
+// Module-level state so native AdMob initializes and shows cleanly across route changes
 let nativeAdMobInitialized = false;
-let nativeBannerRequested = false;
+let nativeBannerVisible = false;
 let currentNativeBannerHeight = 0;
 
 export const AdMobBanner: React.FC<AdMobBannerProps> = ({
@@ -21,11 +30,80 @@ export const AdMobBanner: React.FC<AdMobBannerProps> = ({
   isFixed = false,
 }) => {
   const adRef = useRef<HTMLModElement | null>(null);
+  const customFooterRef = useRef<HTMLElement | null>(null);
   const isPushed = useRef(false);
+
+  const [adConfig, setAdConfig] = useState<AdConfig>(() => getCachedAdConfig());
+  const [customImgFailed, setCustomImgFailed] = useState(false);
+  const [customBannerHeight, setCustomBannerHeight] = useState(0);
   const [isAdLoaded, setIsAdLoaded] = useState(false);
   const [isNativeApp, setIsNativeApp] = useState(false);
   const [nativeBannerHeight, setNativeBannerHeight] = useState(currentNativeBannerHeight);
 
+  // Sync remote AdConfig on mount, focus, and via Supabase Realtime
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let active = true;
+
+    const syncConfig = async () => {
+      const latest = await fetchAdConfig();
+      if (active) {
+        setAdConfig(latest);
+        setCustomImgFailed(false);
+      }
+    };
+
+    syncConfig();
+    const unsubscribe = subscribeToAdConfig((updated) => {
+      if (active) {
+        setAdConfig(updated);
+        setCustomImgFailed(false);
+      }
+    });
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        syncConfig();
+      }
+    };
+
+    window.addEventListener('focus', syncConfig);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      active = false;
+      unsubscribe();
+      window.removeEventListener('focus', syncConfig);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, []);
+
+  // Resolve effective mode (if custom banner image fails to load, gracefully fall back)
+  let effectiveMode = resolveActiveAdMode(adConfig);
+  if (effectiveMode === 'custom' && customImgFailed) {
+    effectiveMode = adConfig.admobEnabled ? 'admob' : 'none';
+  }
+
+  // Measure custom footer height dynamically so content above never gets overlapped
+  useEffect(() => {
+    if (effectiveMode !== 'custom' || !isFixed || !customFooterRef.current) {
+      setCustomBannerHeight(0);
+      return;
+    }
+
+    const el = customFooterRef.current;
+    const updateHeight = () => {
+      setCustomBannerHeight(el.offsetHeight || 0);
+    };
+
+    updateHeight();
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(el);
+
+    return () => observer.disconnect();
+  }, [effectiveMode, isFixed, adConfig.customBanner.imageUrl]);
+
+  // Handle Native AdMob & Web AdSense lifecycle according to effectiveMode
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
@@ -36,7 +114,7 @@ export const AdMobBanner: React.FC<AdMobBannerProps> = ({
     let sizeListenerHandle: { remove: () => Promise<void> } | null = null;
     let failListenerHandle: { remove: () => Promise<void> } | null = null;
 
-    const initAds = async () => {
+    const syncAds = async () => {
       let nativePlatform = false;
       try {
         const { Capacitor } = await import('@capacitor/core');
@@ -48,7 +126,7 @@ export const AdMobBanner: React.FC<AdMobBannerProps> = ({
       if (cancelled) return;
       setIsNativeApp(nativePlatform);
 
-      // 1. Native Android / iOS: Use Capacitor AdMob SDK for thin bottom banner
+      // 1. Native Android / iOS AdMob handling
       if (nativePlatform) {
         if (!isFixed) return;
 
@@ -61,6 +139,20 @@ export const AdMobBanner: React.FC<AdMobBannerProps> = ({
           } = await import('@capacitor-community/admob');
 
           if (cancelled) return;
+
+          // If mode is 'custom' or 'none', hide & remove any active AdMob banner and clear space
+          if (effectiveMode !== 'admob') {
+            if (nativeBannerVisible) {
+              nativeBannerVisible = false;
+              currentNativeBannerHeight = 0;
+              setNativeBannerHeight(0);
+              await AdMob.removeBanner().catch(() => AdMob.hideBanner().catch(() => {}));
+            } else {
+              currentNativeBannerHeight = 0;
+              setNativeBannerHeight(0);
+            }
+            return;
+          }
 
           sizeListenerHandle = await AdMob.addListener(
             BannerAdPluginEvents.SizeChanged,
@@ -90,8 +182,8 @@ export const AdMobBanner: React.FC<AdMobBannerProps> = ({
             });
           }
 
-          if (!nativeBannerRequested) {
-            nativeBannerRequested = true;
+          if (!nativeBannerVisible) {
+            nativeBannerVisible = true;
             const androidBannerId =
               process.env.NEXT_PUBLIC_ADMOB_ANDROID_BANNER_ID ||
               'ca-app-pub-6966911553012275/9530807325';
@@ -105,12 +197,17 @@ export const AdMobBanner: React.FC<AdMobBannerProps> = ({
             });
           }
         } catch (err) {
-          console.warn('[AdMobBanner] Native AdMob init skipped:', err);
+          console.warn('[AdMobBanner] Native AdMob sync skipped:', err);
         }
         return;
       }
 
-      // 2. Web browser fallback: Google AdSense banner
+      // 2. Web browser AdSense handling (only when mode === 'admob')
+      if (effectiveMode !== 'admob') {
+        setIsAdLoaded(false);
+        return;
+      }
+
       const checkAdFilled = (): boolean => {
         const el = adRef.current;
         if (!el) return false;
@@ -201,7 +298,7 @@ export const AdMobBanner: React.FC<AdMobBannerProps> = ({
       }, 6000);
     };
 
-    initAds();
+    syncAds();
 
     return () => {
       cancelled = true;
@@ -211,9 +308,82 @@ export const AdMobBanner: React.FC<AdMobBannerProps> = ({
       sizeListenerHandle?.remove().catch(() => {});
       failListenerHandle?.remove().catch(() => {});
     };
-  }, [adClient, adSlot, isFixed]);
+  }, [adClient, adSlot, isFixed, effectiveMode]);
 
-  // On native Android/iOS, AdMob renders natively at the bottom; reserve exact height only when loaded
+  const handleCustomBannerLoad = () => {
+    try {
+      const impKey = `lazy_pu_banner_imp_${adConfig.updatedAt}`;
+      if (typeof sessionStorage !== 'undefined' && !sessionStorage.getItem(impKey)) {
+        sessionStorage.setItem(impKey, '1');
+        trackCustomBannerEvent('impression');
+      }
+    } catch {
+      // Ignore sessionStorage errors
+    }
+  };
+
+  const handleCustomBannerClick = async () => {
+    const dest = adConfig.customBanner.destinationUrl;
+    if (!isValidHttpUrl(dest)) return;
+
+    trackCustomBannerEvent('click');
+
+    try {
+      const { Capacitor } = await import('@capacitor/core');
+      if (Capacitor.isNativePlatform()) {
+        window.open(dest, '_system');
+        return;
+      }
+    } catch {
+      // Fallback to standard browser tab
+    }
+    window.open(dest, '_blank', 'noopener,noreferrer');
+  };
+
+  // Priority 3: Both disabled -> hide advertisement container & reserved space completely
+  if (effectiveMode === 'none') {
+    return null;
+  }
+
+  // Priority 1: Custom Banner Advertisement (renders above bottom edge on both App & Web)
+  if (effectiveMode === 'custom') {
+    if (!isFixed) {
+      return null;
+    }
+
+    return (
+      <>
+        {customBannerHeight > 0 && (
+          <div
+            aria-hidden="true"
+            style={{ height: `${customBannerHeight}px` }}
+            className="w-full shrink-0 pointer-events-none"
+          />
+        )}
+        <aside
+          ref={customFooterRef}
+          aria-label="Sponsored Banner"
+          className={`fixed bottom-0 inset-x-0 z-30 w-full bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-4px_20px_rgba(10,37,88,0.08)] px-2 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] flex flex-col items-center justify-center ${className}`}
+        >
+          <button
+            type="button"
+            onClick={handleCustomBannerClick}
+            className="w-full max-w-[468px] flex flex-col items-center justify-center cursor-pointer active:scale-[0.99] transition focus:outline-hidden"
+          >
+            <img
+              src={adConfig.customBanner.imageUrl}
+              alt="Sponsored Promotion"
+              onLoad={handleCustomBannerLoad}
+              onError={() => setCustomImgFailed(true)}
+              className="w-full h-auto max-h-[76px] object-contain rounded-lg"
+            />
+          </button>
+        </aside>
+      </>
+    );
+  }
+
+  // Priority 2: Native Android/iOS AdMob SDK spacer (only when loaded)
   if (isNativeApp) {
     if (!isFixed || nativeBannerHeight <= 0) {
       return null;
@@ -227,6 +397,7 @@ export const AdMobBanner: React.FC<AdMobBannerProps> = ({
     );
   }
 
+  // Priority 2 (Web fallback): Google AdSense banner
   if (isFixed) {
     return (
       <aside
