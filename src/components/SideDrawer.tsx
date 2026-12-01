@@ -220,7 +220,7 @@ export const SideDrawer: React.FC<SideDrawerProps> = ({
             >
               Privacy Policy
             </Link>
-            <span>v1.0.7</span>
+            <span>v1.0.8</span>
           </div>
         </div>
       </div>
